@@ -71,6 +71,7 @@ VALID_HOOKS: Set[str] = {
     "on_session_finalize",
     "on_session_reset",
     "subagent_stop",
+    "telegram_callback_query",
 }
 
 ENTRY_POINTS_GROUP = "hermes_agent.plugins"
@@ -92,6 +93,7 @@ def _get_disabled_plugins() -> set:
     """
     try:
         from hermes_cli.config import load_config
+
         config = load_config()
         disabled = config.get("plugins", {}).get("disabled", [])
         return set(disabled) if isinstance(disabled, list) else set()
@@ -115,6 +117,7 @@ def _get_enabled_plugins() -> Optional[set]:
     """
     try:
         from hermes_cli.config import load_config
+
         config = load_config()
         plugins_cfg = config.get("plugins")
         if not isinstance(plugins_cfg, dict):
@@ -133,6 +136,7 @@ def _get_enabled_plugins() -> Optional[set]:
 # Data classes
 # ---------------------------------------------------------------------------
 
+
 @dataclass
 class PluginManifest:
     """Parsed representation of a plugin.yaml manifest."""
@@ -144,7 +148,7 @@ class PluginManifest:
     requires_env: List[Union[str, Dict[str, Any]]] = field(default_factory=list)
     provides_tools: List[str] = field(default_factory=list)
     provides_hooks: List[str] = field(default_factory=list)
-    source: str = ""        # "user", "project", or "entrypoint"
+    source: str = ""  # "user", "project", or "entrypoint"
     path: Optional[str] = None
 
 
@@ -164,6 +168,7 @@ class LoadedPlugin:
 # ---------------------------------------------------------------------------
 # PluginContext  – handed to each plugin's ``register()`` function
 # ---------------------------------------------------------------------------
+
 
 class PluginContext:
     """Facade given to plugins so they can register tools and hooks."""
@@ -218,7 +223,9 @@ class PluginContext:
         """
         cli = self._manager._cli_ref
         if cli is None:
-            logger.warning("inject_message: no CLI reference (not available in gateway mode)")
+            logger.warning(
+                "inject_message: no CLI reference (not available in gateway mode)"
+            )
             return False
 
         msg = content if role == "user" else f"[{role}] {content}"
@@ -286,11 +293,13 @@ class PluginContext:
         # Reject if it conflicts with a built-in command
         try:
             from hermes_cli.commands import resolve_command
+
             if resolve_command(clean) is not None:
                 logger.warning(
                     "Plugin '%s' tried to register command '/%s' which conflicts "
                     "with a built-in command. Skipping.",
-                    self.manifest.name, clean,
+                    self.manifest.name,
+                    clean,
                 )
                 return
         except Exception:
@@ -353,6 +362,7 @@ class PluginContext:
             return
         # Defer the import to avoid circular deps at module level
         from agent.context_engine import ContextEngine
+
         if not isinstance(engine, ContextEngine):
             logger.warning(
                 "Plugin '%s' tried to register a context engine that does not "
@@ -363,7 +373,8 @@ class PluginContext:
         self._manager._context_engine = engine
         logger.info(
             "Plugin '%s' registered context engine: %s",
-            self.manifest.name, engine.name,
+            self.manifest.name,
+            engine.name,
         )
 
     # -- hook registration --------------------------------------------------
@@ -376,8 +387,7 @@ class PluginContext:
         """
         if hook_name not in VALID_HOOKS:
             logger.warning(
-                "Plugin '%s' registered unknown hook '%s' "
-                "(valid: %s)",
+                "Plugin '%s' registered unknown hook '%s' (valid: %s)",
                 self.manifest.name,
                 hook_name,
                 ", ".join(sorted(VALID_HOOKS)),
@@ -414,9 +424,7 @@ class PluginContext:
                 f"'{self.manifest.name}' automatically)."
             )
         if not name or not _NAMESPACE_RE.match(name):
-            raise ValueError(
-                f"Invalid skill name '{name}'. Must match [a-zA-Z0-9_-]+."
-            )
+            raise ValueError(f"Invalid skill name '{name}'. Must match [a-zA-Z0-9_-]+.")
         if not path.exists():
             raise FileNotFoundError(f"SKILL.md not found at {path}")
 
@@ -429,13 +437,15 @@ class PluginContext:
         }
         logger.debug(
             "Plugin %s registered skill: %s",
-            self.manifest.name, qualified,
+            self.manifest.name,
+            qualified,
         )
 
 
 # ---------------------------------------------------------------------------
 # PluginManager
 # ---------------------------------------------------------------------------
+
 
 class PluginManager:
     """Central manager that discovers, loads, and invokes plugins."""
@@ -446,7 +456,9 @@ class PluginManager:
         self._plugin_tool_names: Set[str] = set()
         self._cli_commands: Dict[str, dict] = {}
         self._context_engine = None  # Set by a plugin via register_context_engine()
-        self._plugin_commands: Dict[str, dict] = {}  # Slash commands registered by plugins
+        self._plugin_commands: Dict[
+            str, dict
+        ] = {}  # Slash commands registered by plugins
         self._discovered: bool = False
         self._cli_ref = None  # Set by CLI after plugin discovery
         # Plugin skill registry: qualified name → metadata dict.
@@ -520,9 +532,7 @@ class PluginManager:
                     manifest.name
                 )
                 self._plugins[manifest.name] = loaded
-                logger.debug(
-                    "Skipping '%s' (not in plugins.enabled)", manifest.name
-                )
+                logger.debug("Skipping '%s' (not in plugins.enabled)", manifest.name)
                 continue
             self._load_plugin(manifest)
 
@@ -567,7 +577,9 @@ class PluginManager:
 
             try:
                 if yaml is None:
-                    logger.warning("PyYAML not installed – cannot load %s", manifest_file)
+                    logger.warning(
+                        "PyYAML not installed – cannot load %s", manifest_file
+                    )
                     continue
                 data = yaml.safe_load(manifest_file.read_text()) or {}
                 manifest = PluginManifest(
@@ -641,8 +653,10 @@ class PluginManager:
                 ctx = PluginContext(manifest, self)
                 register_fn(ctx)
                 loaded.tools_registered = [
-                    t for t in self._plugin_tool_names
-                    if t not in {
+                    t
+                    for t in self._plugin_tool_names
+                    if t
+                    not in {
                         n
                         for name, p in self._plugins.items()
                         for n in p.tools_registered
@@ -661,7 +675,8 @@ class PluginManager:
                     }
                 )
                 loaded.commands_registered = [
-                    c for c in self._plugin_commands
+                    c
+                    for c in self._plugin_commands
                     if self._plugin_commands[c].get("plugin") == manifest.name
                 ]
                 loaded.enabled = True
@@ -832,7 +847,6 @@ def invoke_hook(hook_name: str, **kwargs: Any) -> List[Any]:
     Returns a list of non-``None`` return values from plugin callbacks.
     """
     return get_plugin_manager().invoke_hook(hook_name, **kwargs)
-
 
 
 def get_pre_tool_call_block_message(
